@@ -121,13 +121,57 @@ Locked --Start()--> Active --(3/3 · 3/3 · 3/3)--> Completed --ClaimReward()-->
 5. `quest.IsComplete` → `QuestGroup.IsComplete` → **Composite**
 6. Tamamsa `Transition(new CompletedState())`; HUD bir sonraki karede gösterir
 
-## 3. Mimari
+## 3. Proje Değişikliği 1 · Geliştirme sistemi (Command + Adapter)
+
+Hocanın istediği kapsam genişletmesi için Singleton / Factory / Command / Adapter listesinden **Command** ve **Adapter** seçildi. Factory Method ve Composite projede zaten bulunduğu için yeniden sayılmadı.
+
+**Eklenen özellik:** Görevlerden kazanılan coin artık harcanabiliyor. Oyuncu Geliştirmeler penceresinden satın alma yapabiliyor, son satın almasını **geri alabiliyor** ve ilerlemesi oyun kapanınca **kaybolmuyor**.
+
+| Geliştirme | Sv. 1 | Sv. 2 | Sv. 3 | Fiyat |
+| --- | --- | --- | --- | --- |
+| Üretim Hızı (bir dişli için gereken basış) | 3 | 2 | 1 | 30 → 60 coin |
+| Çanta Kapasitesi (taşınan dişli) | 3 | 4 | 5 | 30 → 60 coin |
+
+> **Durum (16.12.2026):** Kalıp çekirdekleri ve testleri tamamlandı (Faz 1). Sistemin oyuna ve Geliştirmeler penceresine bağlanması ile PlayerPrefs adaptörü Faz 2'de (17.12.2026) eklenecek.
+
+### 3.1 Command (Davranışsal) · `QuestCore/Command/`
+
+| Rol | Tip |
+| --- | --- |
+| Command | `IUpgradeCommand` (`Execute`, `Undo`) |
+| ConcreteCommand | `BuyUpgradeCommand` (alıcıyı ve ödenen fiyatı saklar) |
+| Receiver | `UpgradeLedger` (coin, seviyeler, `TryRaise` / `Lower`) |
+| Invoker | `CommandHistory` (başarılı komut yığını, `UndoLast`) |
+| Client | Geliştirmeler penceresi (Faz 2) |
+
+**Neden:** Satın alma isteği nesneye çevrildiği için saklanabiliyor ve **geri alınabiliyor**. Çağıran taraf komutun ne yaptığını bilmiyor. Yeni bir geliştirme türü eklemek çağıranı değiştirmiyor. Başarısız satın alma (yetersiz coin, maksimum seviye) geçmişe yazılmıyor. Aynı komut iki kez geri alınırsa coin yalnızca bir kez iade ediliyor.
+
+**Karıştırılan kalıplardan farkı:** *Strategy* aynı işi yapmanın farklı **yollarını** değiştirir; Command ise **bir isteği** nesne olarak taşır, saklar ve geri alır. *Memento* nesnenin tüm durumunun fotoğrafını tutar; burada her komut yalnızca kendi işlemini geri almak için gereken bilgiyi (ödenen fiyat) saklar.
+
+### 3.2 Adapter (Yapısal) · `QuestCore/Adapter/` + `Scripts/Adapter/`
+
+| Rol | Tip |
+| --- | --- |
+| Target | `ISaveStore` (`TryLoad`, `Save`, `Clear`) |
+| Adapter | `JsonFileSaveStore` · `PlayerPrefsSaveStore` (Faz 2) |
+| Adaptee | .NET `System.IO.File` + Unity `JsonUtility` · Unity `PlayerPrefs` |
+| Client | `WorkshopSession` (Faz 2) |
+| Veri | `SaveData` (`coins`, `bagLevel`, `speedLevel`) |
+
+**Neden:** Oyun yalnızca kendi `ISaveStore` arayüzünü tanıyor. Dosya API'si ve PlayerPrefs **değiştiremediğimiz** dış API'ler olduğu için her biri bir adaptörle bu arayüze bağlanıyor. Bozuk kayıt dosyası gibi API'ye özgü hatalar adaptörün içinde kalıyor: oyun çökmüyor, sıfırdan başlıyor. Kayıttaki aralık dışı değerler geçerli aralığa kırpılıyor. Testlerde bellekte çalışan `InMemorySaveStore` kullanılıyor.
+
+**Karıştırılan kalıplardan farkı:** *Facade* karmaşık bir alt sistemin önüne **yeni ve daha basit** bir arayüz koyar; Adapter ise **mevcut bir arayüzü**, istemcinin beklediği başka bir arayüze çevirir. *Decorator* arayüzü aynı bırakıp davranış ekler; Adapter davranış eklemez, arayüzü dönüştürür. *Bridge* soyutlama ve uygulamayı baştan ayrı tasarlar; Adapter ise sonradan, uyumsuz iki tarafı birleştirir.
+
+## 4. Mimari
 
 ```
 Assets/_TinyWorkshop/Scripts
-├── QuestCore/      Saf C# görev sistemi, 4 kalıbın tamamı (Unity referansı yok)
+├── QuestCore/      Saf C# çekirdek, kalıpların tamamı (Unity referansı yok)
 │   ├── FactoryMethod/  Composite/  Observer/  State/
+│   ├── Command/        Geliştirme satın alma / geri alma
+│   ├── Adapter/        ISaveStore (hedef arayüz), SaveData
 │   └── WorkshopQuest.cs   (kalıpları birleştiren görev / State Context)
+├── Adapter/        Unity / .NET API'lerine bağlanan kayıt adaptörleri
 ├── Gameplay/       WorkshopSession, WorkshopMachine, Gear, RepairStation, RobotController2D
 ├── Presentation/   WorkshopHud, WorkshopFeedback (arayüz, ses, efekt)
 └── Editor/         Sahne/prefab oluşturucu, sprite içe aktarma ayarları
@@ -135,7 +179,7 @@ Assets/_TinyWorkshop/Scripts
 
 Bağımlılık tek yönlüdür: **Gameplay → QuestCore**. QuestCore hiçbir Unity tipini bilmediği için Unity olmadan da derlenip test edilebilir.
 
-## 4. Ekran görüntüleri (Unity, `04_MainGame` sahnesi)
+## 5. Ekran görüntüleri (Unity, `04_MainGame` sahnesi)
 
 | Durum | Görüntü |
 | --- | --- |
@@ -145,7 +189,7 @@ Bağımlılık tek yönlüdür: **Gameplay → QuestCore**. QuestCore hiçbir Un
 | **Completed**: üç hedef tamam (`QuestGroup.IsComplete`), ödül bekliyor | ![Completed](docs/screenshots/04_completed.png) |
 | **RewardClaimed**: ödül alındı, atölye uyandı | ![RewardClaimed](docs/screenshots/05_reward_claimed.png) |
 
-## 5. Çalıştırma
+## 6. Çalıştırma
 
 Ayrıntılı kurulum: **[docs/KURULUM.md](docs/KURULUM.md)**. En hızlı yol: [Releases](https://github.com/EflaNe/QuestForge-TinyWorkshop/releases/latest) sayfasından `TinyWorkshop-Windows64.zip` indirip `TinyWorkshop.exe` çalıştırın, **F4** ile ana sahneye geçin.
 
@@ -157,13 +201,16 @@ Editor'den:
 
 Kontroller: **A/D** veya oklar hareket · **Space** zıpla · **E** etkileşim · **R** yeniden başlat · **Tab** menü · **F1–F4** sahne değiştir.
 
-## 6. Testler
+## 7. Testler
 
-Ayrıntılı test dokümanı ve son sonuçlar: **[docs/TEST.md](docs/TEST.md)** · EditMode 11/11 · PlayMode 13/13 · .NET 17/17.
+Ayrıntılı test dokümanı: **[docs/TEST.md](docs/TEST.md)**.
+Son çalıştırma (16.12.2026): EditMode **30/30** · .NET **17/17** · PlayMode 13/13 (20.11.2026).
 
 | Paket | İçerik |
 | --- | --- |
 | `Tests/EditMode/QuestCoreTests.cs` (7 test) + `SceneIntegrityTests.cs` (4 sahne) | `FactoriesCreateMatchingObjectiveKinds`, `InvalidTargetIsRejected` (Factory) · `EmptyCompositeIsNotACompletedQuest` (Composite) · `RepeatedEventsAdvanceEachObjectiveOnlyOnce`, `DisposeRemovesObserverAndDisablesQuest` (Observer) · `LockedQuestIgnoresEventsAndRejectsReward`, `AllObjectivesRequiredAndRewardClaimedExactlyOnce` (State) |
+| `Tests/EditMode/UpgradeCommandTests.cs` (10 test) | Command: satın al / geri al, yetersiz coin, maksimum seviye, boş geçmişte geri al, çift geri al, son giren ilk çıkar |
+| `Tests/EditMode/SaveAdapterTests.cs` (9 test) | Adapter: her adaptörde kaydet → yükle, boş kayıt, silme, bozuk JSON dosyası, aralık dışı değerler, ilerlemenin kayıttan geri gelmesi |
 | `Tests/PlayMode/GameplayTests.cs` (13 test) | Girdi, fizik ve gerçek üretim → toplama → teslim → ödül akışıyla oyunu baştan sona bitiren entegrasyon testleri |
 | `Tools/QuestCore.Checks` | Aynı QuestCore kaynağını Unity olmadan .NET 8 ile derleyip çalıştırır |
 
@@ -173,7 +220,7 @@ Unity'de: **Window › General › Test Runner** → EditMode ve PlayMode. Unity
 dotnet run --project Tools/QuestCore.Checks
 ```
 
-## 7. Notlar
+## 8. Notlar
 
 - Görseller ve sesler projeye özgüdür (`Tools/generate_assets.py`, `Tools/redesign_assets.py`); harici ücretli varlık kullanılmamıştır.
 - `Packages/` altında gömülü MCP for Unity (MIT lisanslı) yalnızca geliştirme aracıdır; kalıp sayısına dâhil değildir.
