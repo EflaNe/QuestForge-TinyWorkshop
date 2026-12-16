@@ -68,6 +68,17 @@ namespace TinyWorkshop.QuestCore
             Changed?.Invoke();
         }
 
+        // Kayıt sistemi (ISaveStore) ile ilerleme arasındaki dönüşüm.
+        public SaveData ToSaveData() => new SaveData
+        {
+            coins = Coins,
+            bagLevel = Level(UpgradeKind.BagCapacity),
+            speedLevel = Level(UpgradeKind.ProductionSpeed)
+        };
+        // Elle düzenlenmiş / eski kayıtlar için değerler geçerli aralığa kırpılır.
+        public static UpgradeLedger FromSaveData(SaveData data) =>
+            data == null ? new UpgradeLedger() : new UpgradeLedger(data.coins, data.bagLevel, data.speedLevel);
+
         static int ClampLevel(int level) => Math.Max(1, Math.Min(MaxLevel, level));
     }
 }
