@@ -5,6 +5,7 @@ namespace TinyWorkshop.Tests
 {
     public sealed class SaveAdapterTests
     {
+        const string TestPrefix = "TinyWorkshop.Tests"; // Oyuncunun gerçek kaydına dokunma
         string path;
         [SetUp]
         public void SetUp() => path = Path.Combine(Path.GetTempPath(), "TinyWorkshop_SaveTest_" + System.Guid.NewGuid().ToString("N") + ".json");
@@ -13,10 +14,11 @@ namespace TinyWorkshop.Tests
         {
             if (File.Exists(path))
                 File.Delete(path);
+            new PlayerPrefsSaveStore(TestPrefix).Clear();
         }
 
         // Aynı sözleşme testleri her adaptörde çalışır: istemci hangisi olduğunu bilmez.
-        ISaveStore[] Stores() => new ISaveStore[] { new InMemorySaveStore(), new JsonFileSaveStore(path) };
+        ISaveStore[] Stores() => new ISaveStore[] { new InMemorySaveStore(), new JsonFileSaveStore(path), new PlayerPrefsSaveStore(TestPrefix) };
 
         [Test]
         public void SaveThenLoadRoundTrips()

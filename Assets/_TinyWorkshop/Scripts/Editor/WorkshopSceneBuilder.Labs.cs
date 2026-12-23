@@ -287,11 +287,16 @@ namespace TinyWorkshop.Editor
         // Settings window (gear button).
         static void SettingsWindow(WorkshopSession session, Transform root, WorkshopHud hud)
         {
-            var settings = Window("SettingsWindow", root, "window_plain", new Vector2(380, 250), hud, new Vector2(175, 110));
+            // Only the main game has progress to reset, so its window gets one more button.
+            bool main = session.mode == WorkshopMode.MainGame;
+            float top = main ? 30 : 0;
+            var settings = Window("SettingsWindow", root, "window_plain", new Vector2(380, 250 + top * 2), hud, new Vector2(175, 110 + top));
             hud.settingsPanel = settings;
-            T("Title", settings.transform, new Vector2(0, 80), new Vector2(340, 40), 28, InkText, TextAnchor.MiddleCenter).text = "Ayarlar";
-            hud.soundLabel = KeyButton("Sound", settings.transform, new Vector2(0, 18), new Vector2(280, 46), session.Feedback.ToggleMute, 18);
-            hud.shakeLabel = KeyButton("Shake", settings.transform, new Vector2(0, -40), new Vector2(280, 46), hud.ToggleShake, 18);
+            T("Title", settings.transform, new Vector2(0, 80 + top), new Vector2(340, 40), 28, InkText, TextAnchor.MiddleCenter).text = "Ayarlar";
+            hud.soundLabel = KeyButton("Sound", settings.transform, new Vector2(0, 18 + top), new Vector2(280, 46), session.Feedback.ToggleMute, 18);
+            hud.shakeLabel = KeyButton("Shake", settings.transform, new Vector2(0, -40 + top), new Vector2(280, 46), hud.ToggleShake, 18);
+            if (main)
+                hud.resetLabel = KeyButton("Reset", settings.transform, new Vector2(0, -68), new Vector2(280, 46), hud.ResetProgress, 18);
         }
         // Completion window: replay, plus an optional "next" button (labs).
         static void CompletionWindow(WorkshopSession session, Transform root, WorkshopHud hud, string nextLabel = null, UnityAction next = null)

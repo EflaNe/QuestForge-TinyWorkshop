@@ -6,8 +6,6 @@ namespace TinyWorkshop
     // Input comes from MachineInput; animation and sound live in MachinePresentation.
     public sealed class WorkshopMachine : MonoBehaviour
     {
-        const int GearQuota = 3;   // gears per shift / lab run, and max gears lying around
-
         public WorkshopSession session;
         [SerializeField] ProductionProfile profile;
         [Tooltip("Where produced gears are launched from.")]
@@ -19,6 +17,9 @@ namespace TinyWorkshop
 
         public ProductionProfile Profile => profile;
         public int Energy { get; private set; }
+        // Presses per gear: the main game reads the Üretim Hızı upgrade, labs use the profile.
+        public int Threshold => IsMainGame ? session.ProductionThreshold : profile.threshold;
+        int GearQuota => session.ShiftTarget;   // gears per shift / lab run, and max gears lying around
         // Unscaled times, so animations keep running during hitstop.
         public float LastPressTime { get; private set; } = float.NegativeInfinity;
         public float LastProduceTime { get; private set; } = float.NegativeInfinity;
@@ -45,7 +46,7 @@ namespace TinyWorkshop
             LastPressTime = Time.unscaledTime;
             Energy += profile.energyPerPress;
             Pressed?.Invoke();
-            if (Energy >= profile.threshold)
+            if (Energy >= Threshold)
                 ProduceGear();
             return true;
         }

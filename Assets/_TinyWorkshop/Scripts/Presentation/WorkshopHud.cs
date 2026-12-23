@@ -1,4 +1,5 @@
 using System.Collections;
+using TinyWorkshop.QuestCore;
 using UnityEngine;
 using UnityEngine.UI;
 namespace TinyWorkshop
@@ -25,6 +26,11 @@ namespace TinyWorkshop
         public GameObject missionsPanel, upgradesPanel, settingsPanel;
         public RectTransform[] missionFills;
         public Text[] missionCounts;
+        [Tooltip("Same order as UpgradeKind.")]
+        public Text[] upgradeLevels, upgradeInfos;
+        public Image[] upgradeButtons;
+        public Image undoButton;
+        public Text undoLabel, resetLabel;
         public Font floaterFont;
 
         static readonly string[] Titles = { "Üretim Tezgahı", "Robot Parkuru", "Fizik Laboratuvarı", "Atölyeyi Uyandır" };
@@ -34,6 +40,7 @@ namespace TinyWorkshop
         float controlsAlpha = 1, shownFill, cardPunch, coinPunch, gearPunch;
         float[] shownMission = new float[3], nodePunch = new float[3];
         int lastCoins, lastCarried, lastProgress = -1, lastStep = -1;
+        float resetArmedUntil;
 
         GameObject[] Panels => new[] { menuPanel, missionsPanel, upgradesPanel, settingsPanel };
         public bool AnyPanelOpen
@@ -75,9 +82,19 @@ namespace TinyWorkshop
         public void OpenMissions() => Open(missionsPanel);
         public void OpenUpgrades() => Open(upgradesPanel);
         public void OpenSettings() => Open(settingsPanel);
-        public void UpgradeLocked()
+        public void BuyProductionSpeed() => session.BuyUpgrade(UpgradeKind.ProductionSpeed);
+        public void BuyBagCapacity() => session.BuyUpgrade(UpgradeKind.BagCapacity);
+        public void UndoUpgrade() => session.UndoUpgrade();
+        // Deleting the save needs a second click within three seconds.
+        public void ResetProgress()
         {
-            session.Deny("Geliştirmeler yakında açılacak.");
+            if (Time.unscaledTime < resetArmedUntil)
+            {
+                resetArmedUntil = 0;
+                session.ResetProgress();
+            }
+            else
+                resetArmedUntil = Time.unscaledTime + 3;
         }
         public void ToggleShake() => session.Feedback.ToggleShake();
 
@@ -98,7 +115,7 @@ namespace TinyWorkshop
             hint.transform.parent.gameObject.SetActive(!win);
             toast.gameObject.SetActive(!win);
             victoryTitle.text = session.RewardClaimed ? "Atölye Uyandı!" : session.mode == WorkshopMode.Movement ? "Güzel Sıçrayış!" : "Test Tamamlandı!";
-            victoryText.text = session.RewardClaimed ? "Üç küçük dişli. Yeni bir başlangıç." : "Bir sonraki laboratuvara geç veya yeniden dene.";
+            victoryText.text = session.RewardClaimed ? "Kazandığın coinleri Geliştirmeler penceresinde harca." : "Bir sonraki laboratuvara geç veya yeniden dene.";
             if (session.mode == WorkshopMode.MainGame)
             {
                 if (objectiveCard)
@@ -149,10 +166,10 @@ namespace TinyWorkshop
         // ---------------------------------------------------------------- redesigned main game HUD
         void RefreshMainHud()
         {
-            int p = session.Produced, c = session.Collected, d = session.Delivered;
+            int p = session.Produced, c = session.Collected, d = session.Delivered, target = session.ShiftTarget;
             string state = session.QuestState;
             bool locked = state == "Locked", completed = state == "Completed", claimed = session.RewardClaimed;
-            int step = p < 3 ? 0 : c < 3 ? 1 : d < 3 ? 2 : 3;
+            int step = p < target ? 0 : c < target ? 1 : d < target ? 2 : 3;
             int[] values = { p, c, d };
             float dt = Time.unscaledDeltaTime;
 
@@ -179,8 +196,8 @@ namespace TinyWorkshop
             else
             {
                 objectiveTitle.text = "Görev: Atölyeyi Onar";
-                objectiveStep.text = $"{StepNames[step]}   ({values[step]} / 3)";
-                fill = values[step] / 3f;
+                objectiveStep.text = $"{StepNames[step]}   ({values[step]} / {target})";
+                fill = values[step] / (float)target;
             }
             int progress = p + c + d + (locked ? -1 : 0) + (claimed ? 10 : 0);
             if (lastProgress >= 0 && progress != lastProgress)
@@ -200,7 +217,7 @@ namespace TinyWorkshop
             stageLabel.text = locked ? "Hazır" : step >= 3 ? (claimed ? "Bitti!" : "Ödül!") : $"Adım {step + 1}/3";
             for (int i = 0; i < stageNodes.Length; i++)
             {
-                bool done = values[i] >= 3, current = !locked && i == step;
+                bool done = values[i] >= target, current = !locked && i == step;
                 stageNodes[i].sprite = done ? nodeDone : current ? nodeCurrent : nodeEmpty;
                 nodePunch[i] = Mathf.MoveTowards(nodePunch[i], 0, dt * 3);
                 float breathe = current ? Mathf.Sin(Time.unscaledTime * 4) * .05f : 0;
@@ -222,7 +239,7 @@ namespace TinyWorkshop
             lastCoins = session.Coins;
             lastCarried = session.Carried;
             coinText.text = session.Coins.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
-            gearText.text = $"{session.Carried}/3";
+            gearText.text = $"{session.Carried}/{session.BagCapacity}";
             coinPunch = Mathf.MoveTowards(coinPunch, 0, dt * 4);
             gearPunch = Mathf.MoveTowards(gearPunch, 0, dt * 4);
             coinCounter.localScale = Vector3.one * (1 + Punch(coinPunch) * .12f);
@@ -231,11 +248,29 @@ namespace TinyWorkshop
             // Missions window rows.
             for (int i = 0; i < 3 && i < missionFills.Length; i++)
             {
-                shownMission[i] = Mathf.MoveTowards(shownMission[i], values[i] / 3f, dt * 2);
+                shownMission[i] = Mathf.MoveTowards(shownMission[i], values[i] / (float)target, dt * 2);
                 SetFill(missionFills[i], shownMission[i]);
-                missionCounts[i].text = $"{values[i]} / 3";
+                missionCounts[i].text = $"{values[i]} / {target}";
             }
+            RefreshUpgrades();
             PlaceMainHint(locked, p);
+        }
+        // ---------------------------------------------------------------- upgrades window + reset button
+        void RefreshUpgrades()
+        {
+            for (int i = 0; i < upgradeLevels.Length; i++)
+            {
+                var kind = (UpgradeKind)i;
+                int cost = session.UpgradeCost(kind);
+                string effect = kind == UpgradeKind.ProductionSpeed ? $"Dişli başına {session.ProductionThreshold} basış" : $"Çanta ve vardiya {session.BagCapacity} dişli";
+                upgradeLevels[i].text = "Sv. " + session.UpgradeLevel(kind);
+                upgradeInfos[i].text = effect + (cost < 0 ? ", en üst seviye" : $", fiyat {cost} coin");
+                upgradeButtons[i].color = session.CanBuyUpgrade(kind) ? Color.white : new Color(1, 1, 1, .45f);
+            }
+            string last = session.LastUpgrade;
+            undoLabel.text = last == null ? "Geri Al" : "Geri Al: " + last;
+            undoButton.color = last == null ? new Color(1, 1, 1, .45f) : Color.white;
+            resetLabel.text = Time.unscaledTime < resetArmedUntil ? "Emin misin? Tekrar tıkla" : "İlerlemeyi sıfırla";
         }
         static float Punch(float t) => Mathf.Sin(t * Mathf.PI) * t;
         static void SetFill(RectTransform fillRect, float value)
@@ -269,7 +304,7 @@ namespace TinyWorkshop
                 hint.text = "E  ·  Teslim et";
                 anchor = stationAnchor;
             }
-            else if (session.WorldGearCount > 0 && session.CanCarryMore && (p >= 3 || session.WorldGearCount >= 3 || !machine.IsNear))
+            else if (session.WorldGearCount > 0 && session.CanCarryMore && (p >= session.ShiftTarget || session.WorldGearCount >= session.ShiftTarget || !machine.IsNear))
             {
                 var gear = NearestGear();
                 if (!gear)
@@ -278,7 +313,7 @@ namespace TinyWorkshop
                 hint.text = high ? "SPACE  ·  Zıpla, topla" : "Dişliyi topla";
                 anchor = gear.transform.position + Vector3.up * .8f;
             }
-            else if (p < 3)
+            else if (p < session.ShiftTarget)
             {
                 hint.text = machine.IsNear ? "Tıkla  ·  Kırmızı düğme" : "←  Makineye yaklaş";
                 anchor = machineAnchor;

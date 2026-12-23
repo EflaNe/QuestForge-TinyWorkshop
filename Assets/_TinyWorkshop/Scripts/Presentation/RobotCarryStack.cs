@@ -5,7 +5,7 @@ namespace TinyWorkshop
     [RequireComponent(typeof(RobotController2D))]
     public sealed class RobotCarryStack : MonoBehaviour
     {
-        const int Capacity = 3;
+        const int Capacity = QuestCore.UpgradeLedger.MaxBagCapacity;
         const float StackSpacing = .22f;
 
         public WorkshopSession session;

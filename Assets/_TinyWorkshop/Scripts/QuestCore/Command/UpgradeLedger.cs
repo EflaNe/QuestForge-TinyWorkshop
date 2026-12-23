@@ -7,6 +7,7 @@ namespace TinyWorkshop.QuestCore
     public sealed class UpgradeLedger
     {
         public const int MaxLevel = 3;
+        public const int MaxBagCapacity = 2 + MaxLevel;
         static readonly int[] Costs = { 30, 60 }; // Sv.1→2, Sv.2→3
 
         readonly int[] levels = new int[2];

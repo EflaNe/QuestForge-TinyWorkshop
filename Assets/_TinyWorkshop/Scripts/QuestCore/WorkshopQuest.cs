@@ -14,6 +14,7 @@ namespace TinyWorkshop.QuestCore
         IQuestState state = new LockedState(); // Başlangıç durumu: Kilitli
         bool disposed;
         public event Action Changed;
+        public int Target => produce.Target; // Her hedefte istenen dişli sayısı
         public int Produced => produce.Count;
         public int Collected => collect.Count;
         public int Delivered => deliver.Count;

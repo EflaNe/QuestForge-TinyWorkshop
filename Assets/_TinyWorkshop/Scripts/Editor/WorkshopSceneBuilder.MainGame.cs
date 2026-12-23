@@ -422,7 +422,7 @@ namespace TinyWorkshop.Editor
                 hud.missionFills[i] = Bar("Progress", row, new Vector2(30, -12), new Vector2(370, 14));
             }
 
-            // Upgrades window (hammer button / coin +): placeholder until the upgrade GDD lands.
+            // Upgrades window (hammer button / coin +): one row per UpgradeKind, plus undo.
             var upgrades = Window("UpgradesWindow", root, "window_upgrades", new Vector2(520, 322), hud, new Vector2(262, 70));
             hud.upgradesPanel = upgrades;
             var toMissions = Img("TabMissions", upgrades.transform, "card", new Vector2(-146, 109), new Vector2(214, 62));
@@ -430,17 +430,23 @@ namespace TinyWorkshop.Editor
             Clickable(toMissions, hud.OpenMissions, false);
             T("Label", toMissions.transform, Vector2.zero, new Vector2(214, 40), 19, White, TextAnchor.MiddleCenter, true, true).text = "Görevler";
             T("TabActive", upgrades.transform, new Vector2(128, 116), new Vector2(240, 40), 23, InkText, TextAnchor.MiddleCenter).text = "Geliştirmeler";
-            (string icon, string name)[] ups = { ("icon_gear", "Üretim Hızı"), ("icon_box", "Çanta Kapasitesi") };
+            (string icon, string name, UnityAction buy)[] ups = { ("icon_gear", "Üretim Hızı", hud.BuyProductionSpeed), ("icon_box", "Çanta Kapasitesi", hud.BuyBagCapacity) };
+            hud.upgradeLevels = new Text[ups.Length];
+            hud.upgradeInfos = new Text[ups.Length];
+            hud.upgradeButtons = new Image[ups.Length];
             for (int i = 0; i < ups.Length; i++)
             {
                 var row = Img("Upgrade_" + i, upgrades.transform, "row", new Vector2(0, 22 - i * 76), new Vector2(474, 68), 1.25f).rectTransform;
                 Img("Icon", row, ups[i].icon, new Vector2(-200, 0), new Vector2(50, 48));
-                T("Name", row, new Vector2(-28, 0), new Vector2(240, 30), 19, InkText, TextAnchor.MiddleLeft).text = ups[i].name;
-                var chip = Img("Level", row, "lv_chip", new Vector2(110, 0), new Vector2(64, 34), 1);
-                T("Lv", chip.transform, new Vector2(0, 1), new Vector2(64, 30), 15, SoftText, TextAnchor.MiddleCenter).text = "Sv. 1";
-                Clickable(Img("UpgradeButton", row, "btn_up", new Vector2(190, 0), new Vector2(52, 50)), hud.UpgradeLocked);
+                T("Name", row, new Vector2(-28, 11), new Vector2(240, 26), 19, InkText, TextAnchor.MiddleLeft).text = ups[i].name;
+                hud.upgradeInfos[i] = T("Info", row, new Vector2(-28, -13), new Vector2(240, 20), 13, SoftText, TextAnchor.MiddleLeft, false);
+                var chip = Img("Level", row, "lv_chip", new Vector2(126, 0), new Vector2(60, 34), 1);
+                hud.upgradeLevels[i] = T("Lv", chip.transform, new Vector2(0, 1), new Vector2(60, 30), 15, SoftText, TextAnchor.MiddleCenter);
+                hud.upgradeButtons[i] = Img("UpgradeButton", row, "btn_up", new Vector2(190, 0), new Vector2(52, 50));
+                Clickable(hud.upgradeButtons[i], ups[i].buy);
             }
-            T("Note", upgrades.transform, new Vector2(0, -122), new Vector2(460, 24), 15, SoftText, TextAnchor.MiddleCenter, false).text = "Geliştirme sistemi yakında açılıyor";
+            hud.undoLabel = KeyButton("Undo", upgrades.transform, new Vector2(0, -116), new Vector2(300, 38), hud.UndoUpgrade, 16);
+            hud.undoButton = hud.undoLabel.transform.parent.GetComponent<Image>();
 
             HomeWindow(session, root, hud);
             SettingsWindow(session, root, hud);

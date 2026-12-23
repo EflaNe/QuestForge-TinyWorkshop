@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using TinyWorkshop.QuestCore;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -41,6 +42,7 @@ namespace TinyWorkshop.Tests
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             keyboard = InputSystem.AddDevice<Keyboard>();
+            WorkshopSession.StoreOverride = new InMemorySaveStore(); // never touch the real save
         }
         [TearDown]
         public void Teardown()
@@ -49,6 +51,70 @@ namespace TinyWorkshop.Tests
                 InputSystem.RemoveDevice(keyboard);
             InputSystem.settings.editorInputBehaviorInPlayMode = savedEditorBehavior;
             InputSystem.settings.backgroundBehavior = savedBackground;
+            WorkshopSession.StoreOverride = null;
+        }
+        [UnityTest]
+        public IEnumerator UpgradesChangeTheShiftAndCanBeUndone()
+        {
+            WorkshopSession.StoreOverride.Save(new SaveData { coins = 100 });
+            yield return Open("04_MainGame");
+            Assert.AreEqual(3, session.ShiftTarget);
+            session.Hud.BuyBagCapacity();
+            session.Hud.BuyProductionSpeed();
+            Assert.AreEqual(40, session.Coins);
+            Assert.AreEqual(4, session.BagCapacity);
+            Assert.AreEqual(4, session.ShiftTarget);
+            Assert.AreEqual(2, session.ProductionThreshold);
+            session.Hud.OpenUpgrades();
+            yield return new WaitForSeconds(.3f);
+            ScreenCapture.CaptureScreenshot("Captures/04_Upgrades.png");
+            yield return null;
+            session.Hud.UndoUpgrade();
+            Assert.AreEqual(70, session.Coins);
+            Assert.AreEqual(3, session.ProductionThreshold);
+            session.Hud.BuyProductionSpeed();
+            session.Hud.ClosePanels();
+            session.Interact();
+            var body = session.Robot.GetComponent<Rigidbody2D>();
+            body.position = new Vector2(-6.8f, -2.8f);
+            yield return new WaitForFixedUpdate();
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.IsTrue(session.Machine.TryPress(), "Press " + i);
+                yield return new WaitForSeconds(.15f);
+            }
+            Assert.AreEqual(4, session.Produced, "Two presses per gear, four gears per shift");
+            foreach (var gear in Object.FindObjectsByType<Gear>(FindObjectsSortMode.None))
+            {
+                if (!gear)
+                    continue;
+                body.position = gear.transform.position;
+                body.linearVelocity = Vector2.zero;
+                yield return new WaitForSeconds(.12f);
+            }
+            Assert.AreEqual(4, session.Carried, "Upgraded bag must hold four gears");
+        }
+        [UnityTest]
+        public IEnumerator ProgressSurvivesReloadUntilReset()
+        {
+            WorkshopSession.StoreOverride.Save(new SaveData { coins = 50 });
+            yield return Open("04_MainGame");
+            session.Hud.BuyBagCapacity();
+            yield return Open("04_MainGame");
+            Assert.AreEqual(20, session.Coins);
+            Assert.AreEqual(2, session.UpgradeLevel(UpgradeKind.BagCapacity));
+            session.Hud.UndoUpgrade();
+            Assert.AreEqual(20, session.Coins, "Purchases of an earlier run cannot be undone");
+            session.Hud.OpenSettings();
+            yield return new WaitForSeconds(.3f);
+            ScreenCapture.CaptureScreenshot("Captures/04_Settings.png");
+            yield return null;
+            session.Hud.ResetProgress();
+            Assert.AreEqual(20, session.Coins, "First click only asks for confirmation");
+            session.Hud.ResetProgress();
+            Assert.AreEqual(0, session.Coins);
+            Assert.AreEqual(3, session.ShiftTarget);
+            Assert.IsFalse(WorkshopSession.StoreOverride.TryLoad(out _));
         }
         [UnityTest]
         public IEnumerator MainGameCompletesThroughRealProductionPickupAndDelivery()
