@@ -52,9 +52,6 @@ namespace TinyWorkshop
         readonly List<Gear> worldGears = new List<Gear>();
         GameEventPublisher publisher;
         WorkshopQuest quest;
-        UpgradeLedger ledger;
-        CommandHistory history;
-        ISaveStore store;
         RobotPresentation robotLook;
         int nextGearId, produced, hitTargets;
         float nextLaunchTime, toastUntil, rewardClaimedAt;
@@ -64,9 +61,12 @@ namespace TinyWorkshop
         public int ProfileIndex { get; private set; }
         public bool DemoComplete { get; private set; }
         public bool DesignedPhysics { get; private set; }
-        public int Coins => ledger.Coins;
-        public int BagCapacity => ledger.BagCapacity;
-        public int ProductionThreshold => ledger.ProductionThreshold;
+        // Facade: coins, upgrades, undo and saving behind one object (one per scene).
+        public UpgradeShop Shop { get; private set; }
+        public WorkshopQuest Quest => quest;
+        public int Coins => Shop.Coins;
+        public int BagCapacity => Shop.BagCapacity;
+        public int ProductionThreshold => Shop.ProductionThreshold;
         // A bigger bag also means a bigger shift; fixed once the shift starts.
         public int ShiftTarget => quest?.Target ?? GearsPerLabRun;
         public bool QuestActive => quest != null && quest.StateName == "Active";
@@ -86,14 +86,10 @@ namespace TinyWorkshop
         void Awake()
         {
             publisher = new GameEventPublisher();
-            if (mode == WorkshopMode.MainGame)
-            {
-                store = CreateStore();
-                store.TryLoad(out var data);
-                UseLedger(UpgradeLedger.FromSaveData(data));
-            }
-            else
-                UseLedger(new UpgradeLedger());
+            // Labs have no progress of their own, so nothing they do reaches the real save.
+            Shop = new UpgradeShop(mode == WorkshopMode.MainGame ? CreateStore() : new InMemorySaveStore());
+            Shop.Changed += RefreshShift;
+            RefreshShift();
             if (Robot)
             {
                 robotLook = Robot.GetComponent<RobotPresentation>();
@@ -162,7 +158,7 @@ namespace TinyWorkshop
             if (!quest.ClaimReward())
                 return;
             rewardClaimedAt = Time.time;
-            ledger.AddCoins(rewardCoins);
+            Shop.AddCoins(rewardCoins);
             Hud.Floater(Station.transform.position + Vector3.up * 3.2f, "+" + rewardCoins, new Color(1, .82f, .3f));
             RobotEmote(1.4f);
             Feedback.Play("success");
@@ -182,20 +178,6 @@ namespace TinyWorkshop
             return new JsonFileSaveStore(JsonFileSaveStore.DefaultPath);
         }
 
-        void UseLedger(UpgradeLedger value)
-        {
-            ledger = value;
-            history = new CommandHistory();
-            ledger.Changed += OnProgressChanged;
-            RefreshShift();
-        }
-
-        void OnProgressChanged()
-        {
-            store?.Save(ledger.ToSaveData());
-            RefreshShift();
-        }
-
         // Before the shift starts the quest follows the bag size; a running shift keeps its target.
         void RefreshShift()
         {
@@ -205,42 +187,6 @@ namespace TinyWorkshop
                 return;
             quest?.Dispose();
             quest = new WorkshopQuest(publisher, BagCapacity);
-        }
-
-        public int UpgradeLevel(UpgradeKind kind) => ledger.Level(kind);
-        public int UpgradeCost(UpgradeKind kind) => ledger.NextCost(kind);
-        public bool CanBuyUpgrade(UpgradeKind kind) => ledger.CanBuy(kind);
-        public string LastUpgrade => history.Last?.Description;
-
-        public void BuyUpgrade(UpgradeKind kind)
-        {
-            if (history.Run(new BuyUpgradeCommand(ledger, kind)))
-            {
-                Notify(LastUpgrade + " geliştirildi.");
-                Feedback.Play("success", .5f, 1.2f);
-            }
-            else
-                Deny(UpgradeCost(kind) < 0 ? "Bu geliştirme zaten en üst seviyede." : "Yeterli coin yok.");
-        }
-
-        public void UndoUpgrade()
-        {
-            string undone = LastUpgrade;
-            if (history.UndoLast())
-            {
-                Notify(undone + " geri alındı, coin iade edildi.");
-                Feedback.Play("press", .6f);
-            }
-            else
-                Deny("Geri alınacak satın alma yok.");
-        }
-
-        public void ResetProgress()
-        {
-            store?.Clear();
-            ledger.Changed -= OnProgressChanged;
-            UseLedger(new UpgradeLedger());
-            Notify("İlerleme sıfırlandı.");
         }
 
         // ---------------------------------------------------------------- gears: produce, collect, deliver
@@ -330,7 +276,7 @@ namespace TinyWorkshop
             if (!Station)
                 return;
             Station.Confirm();
-            ledger.AddCoins(coinsPerGear);
+            Shop.AddCoins(coinsPerGear);
             Hud.Floater(at + Vector2.up * 1.4f, "+" + coinsPerGear, new Color(1, .82f, .3f));
             Feedback.Play("deliver", .8f, 1 + index * .15f);
             Feedback.Burst(at, 10, new Color(.65f, 1, .7f));

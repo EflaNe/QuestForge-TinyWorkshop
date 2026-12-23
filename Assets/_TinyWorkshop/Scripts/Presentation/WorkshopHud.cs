@@ -25,7 +25,11 @@ namespace TinyWorkshop
         public RectTransform coinCounter, gearCounter;
         public GameObject missionsPanel, upgradesPanel, settingsPanel;
         public RectTransform[] missionFills;
-        public Text[] missionCounts;
+        public Text[] missionNames, missionCounts;
+        public Image[] missionIcons;
+        [Tooltip("Same order as GameEventKind.")]
+        public Sprite[] objectiveIcons;
+        public Text missionTotal;
         [Tooltip("Same order as UpgradeKind.")]
         public Text[] upgradeLevels, upgradeInfos;
         public Image[] upgradeButtons;
@@ -82,16 +86,38 @@ namespace TinyWorkshop
         public void OpenMissions() => Open(missionsPanel);
         public void OpenUpgrades() => Open(upgradesPanel);
         public void OpenSettings() => Open(settingsPanel);
-        public void BuyProductionSpeed() => session.BuyUpgrade(UpgradeKind.ProductionSpeed);
-        public void BuyBagCapacity() => session.BuyUpgrade(UpgradeKind.BagCapacity);
-        public void UndoUpgrade() => session.UndoUpgrade();
+        // The upgrades window only talks to the UpgradeShop facade.
+        public void BuyProductionSpeed() => Buy(UpgradeKind.ProductionSpeed);
+        public void BuyBagCapacity() => Buy(UpgradeKind.BagCapacity);
+        void Buy(UpgradeKind kind)
+        {
+            if (session.Shop.Buy(kind))
+            {
+                session.Notify(session.Shop.LastPurchase + " geliştirildi.");
+                session.Feedback.Play("success", .5f, 1.2f);
+            }
+            else
+                session.Deny(session.Shop.NextCost(kind) < 0 ? "Bu geliştirme zaten en üst seviyede." : "Yeterli coin yok.");
+        }
+        public void UndoUpgrade()
+        {
+            string undone = session.Shop.LastPurchase;
+            if (session.Shop.Undo())
+            {
+                session.Notify(undone + " geri alındı, coin iade edildi.");
+                session.Feedback.Play("press", .6f);
+            }
+            else
+                session.Deny("Geri alınacak satın alma yok.");
+        }
         // Deleting the save needs a second click within three seconds.
         public void ResetProgress()
         {
             if (Time.unscaledTime < resetArmedUntil)
             {
                 resetArmedUntil = 0;
-                session.ResetProgress();
+                session.Shop.Reset();
+                session.Notify("İlerleme sıfırlandı.");
             }
             else
                 resetArmedUntil = Time.unscaledTime + 3;
@@ -115,7 +141,7 @@ namespace TinyWorkshop
             hint.transform.parent.gameObject.SetActive(!win);
             toast.gameObject.SetActive(!win);
             victoryTitle.text = session.RewardClaimed ? "Atölye Uyandı!" : session.mode == WorkshopMode.Movement ? "Güzel Sıçrayış!" : "Test Tamamlandı!";
-            victoryText.text = session.RewardClaimed ? "Kazandığın coinleri Geliştirmeler penceresinde harca." : "Bir sonraki laboratuvara geç veya yeniden dene.";
+            victoryText.text = session.RewardClaimed ? "Coinlerin kaydedildi, yeni vardiyada harcayabilirsin." : "Bir sonraki laboratuvara geç veya yeniden dene.";
             if (session.mode == WorkshopMode.MainGame)
             {
                 if (objectiveCard)
@@ -245,29 +271,39 @@ namespace TinyWorkshop
             coinCounter.localScale = Vector3.one * (1 + Punch(coinPunch) * .12f);
             gearCounter.localScale = Vector3.one * (1 + Punch(gearPunch) * .12f);
 
-            // Missions window rows.
-            for (int i = 0; i < 3 && i < missionFills.Length; i++)
-            {
-                shownMission[i] = Mathf.MoveTowards(shownMission[i], values[i] / (float)target, dt * 2);
-                SetFill(missionFills[i], shownMission[i]);
-                missionCounts[i].text = $"{values[i]} / {target}";
-            }
+            RefreshMissions();
             RefreshUpgrades();
             PlaceMainHint(locked, p);
         }
+        // Missions window: one row per leaf objective, listed by walking the quest tree with its iterator.
+        void RefreshMissions()
+        {
+            int row = 0;
+            for (var it = session.Quest.CreateIterator(); it.HasNext() && row < missionFills.Length; row++)
+            {
+                var goal = it.Next();
+                shownMission[row] = Mathf.MoveTowards(shownMission[row], goal.Count / (float)goal.Target, Time.unscaledDeltaTime * 2);
+                SetFill(missionFills[row], shownMission[row]);
+                missionNames[row].text = StepNames[(int)goal.Kind];
+                missionIcons[row].sprite = objectiveIcons[(int)goal.Kind];
+                missionCounts[row].text = $"{goal.Count} / {goal.Target}";
+            }
+            missionTotal.text = $"Toplam ilerleme: %{session.Quest.ProgressPercent}";
+        }
+
         // ---------------------------------------------------------------- upgrades window + reset button
         void RefreshUpgrades()
         {
             for (int i = 0; i < upgradeLevels.Length; i++)
             {
                 var kind = (UpgradeKind)i;
-                int cost = session.UpgradeCost(kind);
+                int cost = session.Shop.NextCost(kind);
                 string effect = kind == UpgradeKind.ProductionSpeed ? $"Dişli başına {session.ProductionThreshold} basış" : $"Çanta ve vardiya {session.BagCapacity} dişli";
-                upgradeLevels[i].text = "Sv. " + session.UpgradeLevel(kind);
+                upgradeLevels[i].text = "Sv. " + session.Shop.Level(kind);
                 upgradeInfos[i].text = effect + (cost < 0 ? ", en üst seviye" : $", fiyat {cost} coin");
-                upgradeButtons[i].color = session.CanBuyUpgrade(kind) ? Color.white : new Color(1, 1, 1, .45f);
+                upgradeButtons[i].color = session.Shop.CanBuy(kind) ? Color.white : new Color(1, 1, 1, .45f);
             }
-            string last = session.LastUpgrade;
+            string last = session.Shop.LastPurchase;
             undoLabel.text = last == null ? "Geri Al" : "Geri Al: " + last;
             undoButton.color = last == null ? new Color(1, 1, 1, .45f) : Color.white;
             resetLabel.text = Time.unscaledTime < resetArmedUntil ? "Emin misin? Tekrar tıkla" : "İlerlemeyi sıfırla";

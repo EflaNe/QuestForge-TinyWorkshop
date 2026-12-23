@@ -1,9 +1,10 @@
 using System;
 namespace TinyWorkshop.QuestCore
 {
-    // Görevin kendisi. Dört kalıbı bir araya getirir:
+    // Görevin kendisi. Beş kalıbı bir araya getirir:
     //  - Factory Method: hedefleri oluşturucularla üretir (kurucu)
-    //  - Composite: hedefleri bir QuestGroup'ta toplar (IsComplete)
+    //  - Composite: hedefleri iç içe QuestGroup'larda toplar (IsComplete)
+    //  - Iterator: hedef ağacını QuestTreeIterator ile dolaşır (ilerleme, olay iletme)
     //  - Observer: yayıncıya abone olur (OnGameEvent)
     //  - State: State kalıbındaki Context; istekleri o anki duruma devreder
     public sealed class WorkshopQuest : IGameEventObserver, IDisposable
@@ -20,6 +21,23 @@ namespace TinyWorkshop.QuestCore
         public int Delivered => deliver.Count;
         public bool IsComplete => group.IsComplete; // Composite: gruba sorulur
         public string StateName => state.Name;
+        // Iterator: görev penceresi hedefleri ağacı tanımadan listeler.
+        public IQuestIterator CreateIterator() => group.CreateIterator();
+        // Tamamlanan yaprak hedef / toplam yaprak hedef; gruplar sayılmaz.
+        public int ProgressPercent
+        {
+            get
+            {
+                int done = 0, total = 0;
+                for (var it = CreateIterator(); it.HasNext();)
+                {
+                    total++;
+                    if (it.Next().IsComplete)
+                        done++;
+                }
+                return total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
+            }
+        }
         public WorkshopQuest(GameEventPublisher publisher, int target)
         {
             this.publisher = publisher;
@@ -27,8 +45,10 @@ namespace TinyWorkshop.QuestCore
             produce = new ProduceObjectiveCreator().Create(target);
             collect = new CollectObjectiveCreator().Create(target);
             deliver = new DeliverObjectiveCreator().Create(target);
-            // Composite: üç hedef tek bir grup olarak ele alınır.
-            group = new QuestGroup(produce, collect, deliver);
+            // Composite: vardiya görevi, üretim ve teslimat alt görevlerinden oluşur.
+            var production = new QuestGroup(produce, collect);
+            var delivery = new QuestGroup(deliver);
+            group = new QuestGroup(production, delivery);
             // Observer: oyun olaylarını dinlemek için abone ol.
             publisher.Subscribe(this);
         }
@@ -48,9 +68,8 @@ namespace TinyWorkshop.QuestCore
         // her hedef yalnızca kendi türündeki olayı sayar.
         internal void AdvanceObjectives(GameEvent value)
         {
-            produce.OnGameEvent(value);
-            collect.OnGameEvent(value);
-            deliver.OnGameEvent(value);
+            for (var it = CreateIterator(); it.HasNext();)
+                it.Next().OnGameEvent(value);
         }
         // State: durum geçişi. internal = sadece durum sınıfları çağırabilir.
         internal void Transition(IQuestState next)

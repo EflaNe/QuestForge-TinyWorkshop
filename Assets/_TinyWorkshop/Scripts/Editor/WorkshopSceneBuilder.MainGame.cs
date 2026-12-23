@@ -409,18 +409,22 @@ namespace TinyWorkshop.Editor
             toUpgrades.color = Color.clear;
             Clickable(toUpgrades, hud.OpenUpgrades, false);
             T("Label", toUpgrades.transform, Vector2.zero, new Vector2(220, 40), 19, White, TextAnchor.MiddleCenter, true, true).text = "Geliştirmeler";
-            string[] rowNames = { "Dişli üret", "Dişlileri topla", "Teslim et" };
-            string[] rowIcons = { "icon_gear", "icon_crate", "icon_truck" };
+            // Names, icons and counts are filled at runtime from the quest tree (WorkshopHud.RefreshMissions).
+            hud.objectiveIcons = new[] { UiSprite("icon_gear"), UiSprite("icon_crate"), UiSprite("icon_truck") };
+            hud.missionNames = new Text[3];
+            hud.missionIcons = new Image[3];
             hud.missionFills = new RectTransform[3];
             hud.missionCounts = new Text[3];
             for (int i = 0; i < 3; i++)
             {
-                var row = Img("Row_" + i, missions.transform, "row", new Vector2(0, 26 - i * 68), new Vector2(474, 62), 1.25f).rectTransform;
-                Img("Icon", row, rowIcons[i], new Vector2(-202, 0), new Vector2(46, 42));
-                T("Name", row, new Vector2(-52, 11), new Vector2(220, 24), 17, InkText, TextAnchor.MiddleLeft).text = rowNames[i];
+                var row = Img("Row_" + i, missions.transform, "row", new Vector2(0, 30 - i * 63), new Vector2(474, 58), 1.25f).rectTransform;
+                hud.missionIcons[i] = Img("Icon", row, "icon_gear", new Vector2(-202, 0), new Vector2(46, 42));
+                hud.missionNames[i] = T("Name", row, new Vector2(-52, 11), new Vector2(220, 24), 17, InkText, TextAnchor.MiddleLeft);
                 hud.missionCounts[i] = T("Count", row, new Vector2(170, 11), new Vector2(90, 24), 16, SoftText, TextAnchor.MiddleRight);
                 hud.missionFills[i] = Bar("Progress", row, new Vector2(30, -12), new Vector2(370, 14));
             }
+
+            hud.missionTotal = T("Total", missions.transform, new Vector2(0, -140), new Vector2(460, 24), 16, InkText, TextAnchor.MiddleCenter);
 
             // Upgrades window (hammer button / coin +): one row per UpgradeKind, plus undo.
             var upgrades = Window("UpgradesWindow", root, "window_upgrades", new Vector2(520, 322), hud, new Vector2(262, 70));

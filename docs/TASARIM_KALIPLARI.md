@@ -2,7 +2,7 @@
 
 QuestForge · EBLG443 Tasarım Kalıpları
 
-Dört GoF kalıbı `Assets/_TinyWorkshop/Scripts/QuestCore/` altında, kalıp adıyla klasörlenmiştir. Her dosyanın başında `// [KALIP: <ad>] Rolü: <rol>` yorumu vardır; kodda aramak için:
+Sekiz GoF kalıbı `Assets/_TinyWorkshop/Scripts/QuestCore/` altında, kalıp adıyla klasörlenmiştir. Unity API'lerini kullanan kayıt adaptörleri `Scripts/Adapter/` altındadır. Her dosyanın başında `// [KALIP: <ad>] Rolü: <rol>` yorumu vardır; kodda aramak için:
 
 ```powershell
 git grep -n "\[KALIP:"
@@ -14,6 +14,10 @@ git grep -n "\[KALIP:"
 | Yapısal | Composite | `QuestCore/Composite/` | Tek hedef ve hedef grubu aynı arayüzle "tamam mı?" sorusuna cevap verir |
 | Davranışsal | Observer | `QuestCore/Observer/` | Oyun nesneleri ve görev sistemi birbirini tanımadan haberleşir |
 | Davranışsal | State | `QuestCore/State/` | Görev durumuna göre değişen davranış `if/else` yerine durum sınıflarındadır |
+| Davranışsal | Command (Proje Değişikliği 1) | `QuestCore/Command/` | Satın alma isteği nesneye çevrilir, saklanır ve geri alınır |
+| Yapısal | Adapter (Proje Değişikliği 1) | `QuestCore/Adapter/`, `Scripts/Adapter/` | Dosya API'si ve PlayerPrefs oyunun kayıt arayüzüne uydurulur |
+| Yapısal | Facade (Proje Değişikliği 2) | `QuestCore/Facade/` | Coin, geçmiş ve kayıt tek giriş noktasından kullanılır |
+| Davranışsal | Iterator (Proje Değişikliği 2) | `QuestCore/Iterator/` | Görev ağacı, iç yapısı açılmadan dolaşılır |
 
 Öneri belgesindeki "eşya toplama / bölgeye ulaşma / düşman yenme" hedefleri, demodaki atölye temasına **üret / topla / teslim et** olarak uyarlanmıştır; kalıplar ve rolleri birebir aynıdır.
 
@@ -193,3 +197,122 @@ sequenceDiagram
     C-->>S: tüm çocuklar tamam mı?
     S->>Q: Transition(new CompletedState())
 ```
+
+`AdvanceObjectives` hedefleri `QuestTreeIterator` ile dolaşır.
+
+## 6. Command
+
+```mermaid
+classDiagram
+    class IUpgradeCommand {
+        <<interface>>
+        +Description string
+        +Execute() bool
+        +Undo()
+    }
+    class BuyUpgradeCommand {
+        -int paid
+    }
+    class CommandHistory {
+        -Stack~IUpgradeCommand~ done
+        +Run(IUpgradeCommand) bool
+        +UndoLast() bool
+    }
+    class UpgradeLedger {
+        +TryRaise(UpgradeKind, out int) bool
+        +Lower(UpgradeKind, int)
+    }
+    IUpgradeCommand <|.. BuyUpgradeCommand
+    CommandHistory o-- "0..*" IUpgradeCommand : done
+    BuyUpgradeCommand --> UpgradeLedger : receiver
+```
+
+| Rol | Tip | Dosya |
+| --- | --- | --- |
+| Command | `IUpgradeCommand` | `Command/IUpgradeCommand.cs` |
+| ConcreteCommand | `BuyUpgradeCommand` | `Command/BuyUpgradeCommand.cs` |
+| Receiver | `UpgradeLedger` | `Command/UpgradeLedger.cs` |
+| Invoker | `CommandHistory` | `Command/CommandHistory.cs` |
+
+**Kalıp kaldırılırsa:** geri alma için her işlemin türü ve ödenen fiyatı ayrı değişkenlerde tutulur; yeni bir işlem türü geri alma kodunu da değiştirir.
+
+## 7. Adapter
+
+```mermaid
+classDiagram
+    class ISaveStore {
+        <<interface>>
+        +TryLoad(out SaveData) bool
+        +Save(SaveData)
+        +Clear()
+    }
+    ISaveStore <|.. JsonFileSaveStore
+    ISaveStore <|.. PlayerPrefsSaveStore
+    ISaveStore <|.. InMemorySaveStore : test ve lab
+    JsonFileSaveStore ..> File : adaptee
+    JsonFileSaveStore ..> JsonUtility : adaptee
+    PlayerPrefsSaveStore ..> PlayerPrefs : adaptee
+    WorkshopSession ..> ISaveStore : client
+```
+
+| Rol | Tip | Dosya |
+| --- | --- | --- |
+| Target | `ISaveStore` | `QuestCore/Adapter/ISaveStore.cs` |
+| Adapter | `JsonFileSaveStore`, `PlayerPrefsSaveStore` | `Scripts/Adapter/*.cs` |
+| Adaptee | `System.IO.File` + `JsonUtility`, `PlayerPrefs` | .NET / Unity |
+
+**Kalıp kaldırılırsa:** oyun kodu dosya yolunu, JSON'u ve PlayerPrefs anahtarlarını bilmek zorunda kalır; kayıt yeri değişince oyun kodu da değişir ve testler gerçek kayda yazar.
+
+## 8. Facade
+
+```mermaid
+classDiagram
+    class UpgradeShop {
+        +Buy(UpgradeKind) bool
+        +Undo() bool
+        +Reset()
+    }
+    WorkshopHud --> UpgradeShop : client
+    UpgradeShop --> UpgradeLedger
+    UpgradeShop --> CommandHistory
+    UpgradeShop ..> BuyUpgradeCommand : creates
+    UpgradeShop --> ISaveStore
+```
+
+| Rol | Tip | Dosya |
+| --- | --- | --- |
+| Facade | `UpgradeShop` | `Facade/UpgradeShop.cs` |
+| Alt sistem | `UpgradeLedger`, `CommandHistory`, `BuyUpgradeCommand`, `ISaveStore` | `Command/`, `Adapter/` |
+| Client | `WorkshopHud` | `Presentation/WorkshopHud.cs` |
+
+**Kalıp kaldırılırsa:** pencere üç sınıfı da tanır ve her satın almadan sonra kaydetmeyi kendisi hatırlamak zorunda kalır.
+
+## 9. Iterator
+
+```mermaid
+classDiagram
+    class IQuestIterator {
+        <<interface>>
+        +HasNext() bool
+        +Next() Objective
+    }
+    class QuestTreeIterator {
+        -Stack~IQuestNode~ pending
+    }
+    class QuestGroup {
+        +CreateIterator() IQuestIterator
+    }
+    IQuestIterator <|.. QuestTreeIterator
+    QuestGroup ..> QuestTreeIterator : creates
+    QuestTreeIterator --> QuestGroup : traverses
+    WorkshopHud ..> IQuestIterator : client
+```
+
+| Rol | Tip | Dosya |
+| --- | --- | --- |
+| Iterator | `IQuestIterator` | `Iterator/IQuestIterator.cs` |
+| ConcreteIterator | `QuestTreeIterator` | `Iterator/QuestTreeIterator.cs` |
+| Aggregate | `QuestGroup` | `Composite/QuestGroup.cs` |
+| Client | `WorkshopHud`, `WorkshopQuest` | `Presentation/WorkshopHud.cs`, `QuestCore/WorkshopQuest.cs` |
+
+**Kalıp kaldırılırsa:** pencere grubun çocuk dizisine erişmek ve iç içe grupları kendi özyinelemesiyle açmak zorunda kalır.

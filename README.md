@@ -10,9 +10,9 @@ Dil: C# · Motor: Unity 6000.3.23f1 (URP 2D, Input System)
 
 | Doküman | İçerik |
 | --- | --- |
-| [docs/TASARIM_KALIPLARI.md](docs/TASARIM_KALIPLARI.md) | Dört kalıbın UML sınıf diyagramları, roller ve dosya yerleri, durum ve sıra diyagramları |
+| [docs/TASARIM_KALIPLARI.md](docs/TASARIM_KALIPLARI.md) | Sekiz kalıbın UML sınıf diyagramları, roller ve dosya yerleri, durum ve sıra diyagramları |
 | [docs/KURULUM.md](docs/KURULUM.md) | Hazır Windows sürümü, Unity Editor ve .NET ile kurulum/çalıştırma |
-| [docs/TEST.md](docs/TEST.md) | Test planı, her testin senaryosu ve son çalıştırma sonuçları (41/41 geçti) |
+| [docs/TEST.md](docs/TEST.md) | Test planı, her testin senaryosu ve son çalıştırma sonuçları (73/73 geçti) |
 | [Releases](https://github.com/EflaNe/QuestForge-TinyWorkshop/releases/latest) | Oynanabilir Windows sürümü (`TinyWorkshop-Windows64.zip`) |
 
 ---
@@ -132,7 +132,9 @@ Hocanın istediği kapsam genişletmesi için Singleton / Factory / Command / Ad
 | Üretim Hızı (bir dişli için gereken basış) | 3 | 2 | 1 | 30 → 60 coin |
 | Çanta Kapasitesi (taşınan dişli) | 3 | 4 | 5 | 30 → 60 coin |
 
-> **Durum (16.12.2026):** Kalıp çekirdekleri ve testleri tamamlandı (Faz 1). Sistemin oyuna ve Geliştirmeler penceresine bağlanması ile PlayerPrefs adaptörü Faz 2'de (17.12.2026) eklenecek.
+Çanta büyüdükçe vardiya da büyür: 5 dişlilik çantayla başlayan vardiyada 5 dişli üretilir, toplanır ve teslim edilir. Başlamış bir vardiyanın hedefi değişmez. Geri alma yalnızca o oturumda yapılan satın almalar için geçerlidir.
+
+![Geliştirmeler penceresi](docs/screenshots/06_upgrades.png)
 
 ### 3.1 Command (Davranışsal) · `QuestCore/Command/`
 
@@ -142,7 +144,7 @@ Hocanın istediği kapsam genişletmesi için Singleton / Factory / Command / Ad
 | ConcreteCommand | `BuyUpgradeCommand` (alıcıyı ve ödenen fiyatı saklar) |
 | Receiver | `UpgradeLedger` (coin, seviyeler, `TryRaise` / `Lower`) |
 | Invoker | `CommandHistory` (başarılı komut yığını, `UndoLast`) |
-| Client | Geliştirmeler penceresi (Faz 2) |
+| Client | Geliştirmeler penceresi (Proje Değişikliği 2'den sonra `UpgradeShop` üzerinden) |
 
 **Neden:** Satın alma isteği nesneye çevrildiği için saklanabiliyor ve **geri alınabiliyor**. Çağıran taraf komutun ne yaptığını bilmiyor. Yeni bir geliştirme türü eklemek çağıranı değiştirmiyor. Başarısız satın alma (yetersiz coin, maksimum seviye) geçmişe yazılmıyor. Aynı komut iki kez geri alınırsa coin yalnızca bir kez iade ediliyor.
 
@@ -153,16 +155,51 @@ Hocanın istediği kapsam genişletmesi için Singleton / Factory / Command / Ad
 | Rol | Tip |
 | --- | --- |
 | Target | `ISaveStore` (`TryLoad`, `Save`, `Clear`) |
-| Adapter | `JsonFileSaveStore` · `PlayerPrefsSaveStore` (Faz 2) |
+| Adapter | `JsonFileSaveStore`, `PlayerPrefsSaveStore` (`WorkshopSession` üzerindeki `saveBackend` alanından seçilir) |
 | Adaptee | .NET `System.IO.File` + Unity `JsonUtility` · Unity `PlayerPrefs` |
-| Client | `WorkshopSession` (Faz 2) |
+| Client | `WorkshopSession` (hangi adaptörün kullanılacağını seçer) |
 | Veri | `SaveData` (`coins`, `bagLevel`, `speedLevel`) |
 
 **Neden:** Oyun yalnızca kendi `ISaveStore` arayüzünü tanıyor. Dosya API'si ve PlayerPrefs **değiştiremediğimiz** dış API'ler olduğu için her biri bir adaptörle bu arayüze bağlanıyor. Bozuk kayıt dosyası gibi API'ye özgü hatalar adaptörün içinde kalıyor: oyun çökmüyor, sıfırdan başlıyor. Kayıttaki aralık dışı değerler geçerli aralığa kırpılıyor. Testlerde bellekte çalışan `InMemorySaveStore` kullanılıyor.
 
 **Karıştırılan kalıplardan farkı:** *Facade* karmaşık bir alt sistemin önüne **yeni ve daha basit** bir arayüz koyar; Adapter ise **mevcut bir arayüzü**, istemcinin beklediği başka bir arayüze çevirir. *Decorator* arayüzü aynı bırakıp davranış ekler; Adapter davranış eklemez, arayüzü dönüştürür. *Bridge* soyutlama ve uygulamayı baştan ayrı tasarlar; Adapter ise sonradan, uyumsuz iki tarafı birleştirir.
 
-## 4. Mimari
+## 4. Proje Değişikliği 2 · Geliştirme mağazası ve görev listesi (Facade + Iterator)
+
+Facade / Template / Iterator / Composite listesinden **Facade** ve **Iterator** seçildi. Composite projede zaten bulunduğu için yeniden sayılmadı.
+
+**Eklenen özellikler:**
+- **Geliştirme mağazası:** Geliştirmeler penceresi satın alma, geri alma, kaydetme ve sıfırlama işlerini tek bir `UpgradeShop` üzerinden yapar.
+- **Alt görevler ve görev listesi:** Vardiya görevi artık iç içe gruplardan oluşur: `Vardiya( Üretim(Üret, Topla), Teslimat(Teslim Et) )`. Görevler penceresi hedefleri bu ağacı dolaşarak listeler ve toplam ilerlemeyi yüzde olarak gösterir. Yüzde, tamamlanan yaprak hedef sayısının toplam yaprak hedef sayısına oranıdır; gruplar sayılmaz.
+
+![Görevler penceresi](docs/screenshots/07_missions.png)
+
+### 4.1 Facade (Yapısal) · `QuestCore/Facade/`
+
+| Rol | Tip |
+| --- | --- |
+| Facade | `UpgradeShop` (`Buy`, `Undo`, `Reset`) |
+| Alt sistem | `UpgradeLedger`, `CommandHistory` + `BuyUpgradeCommand`, `ISaveStore` |
+| Client | `WorkshopHud` (Geliştirmeler penceresi) |
+
+**Neden:** Facade öncesinde istemci kod komutu kendisi oluşturuyor, geçmişi yönetiyor ve her değişiklikten sonra kaydı kendisi başlatıyordu. Şimdi yalnızca `Buy`, `Undo` ve `Reset` çağırıyor. Alt sistem sınıfları değişmedi ve Facade'i tanımıyor.
+
+**Karıştırılan kalıplardan farkı:** *Adapter* var olan bir arayüzü başka bir arayüze çevirir; Facade birden fazla sınıfın önüne yeni ve basit bir arayüz koyar. *Mediator*'da alt sistem nesneleri aracıyı tanır; Facade'de ilişki tek yönlüdür. *Singleton* tek örneği garanti eder; `UpgradeShop` her sahnede ayrı oluşturulur.
+
+### 4.2 Iterator (Davranışsal) · `QuestCore/Iterator/`
+
+| Rol | Tip |
+| --- | --- |
+| Iterator | `IQuestIterator` (`HasNext`, `Next`) |
+| ConcreteIterator | `QuestTreeIterator` (derinlik öncelikli, yalnızca yapraklar) |
+| Aggregate | `QuestGroup` (`CreateIterator`) |
+| Client | `WorkshopHud` (Görevler penceresi), `WorkshopQuest` (ilerleme yüzdesi, olayların hedeflere iletilmesi) |
+
+**Neden:** Görevler penceresi, grubun gizli çocuk dizisini görmeden hedefleri sırayla alır. Kalıbın rolleri açıkça görünsün diye C#'ın hazır `IEnumerable` yapısı kullanılmamıştır.
+
+**Karıştırılan kalıplardan farkı:** *Composite* yapıyı kurar, Iterator bu yapıda gezinmeyi sağlar. *Visitor* her eleman türüne farklı bir işlem uygular; Iterator işlem yapmaz, sadece sıradaki elemanı verir.
+
+## 5. Mimari
 
 ```
 Assets/_TinyWorkshop/Scripts
@@ -170,6 +207,8 @@ Assets/_TinyWorkshop/Scripts
 │   ├── FactoryMethod/  Composite/  Observer/  State/
 │   ├── Command/        Geliştirme satın alma / geri alma
 │   ├── Adapter/        ISaveStore (hedef arayüz), SaveData
+│   ├── Facade/         UpgradeShop (geliştirme mağazası)
+│   ├── Iterator/       Görev ağacını dolaşan gezinici
 │   └── WorkshopQuest.cs   (kalıpları birleştiren görev / State Context)
 ├── Adapter/        Unity / .NET API'lerine bağlanan kayıt adaptörleri
 ├── Gameplay/       WorkshopSession, WorkshopMachine, Gear, RepairStation, RobotController2D
@@ -179,7 +218,7 @@ Assets/_TinyWorkshop/Scripts
 
 Bağımlılık tek yönlüdür: **Gameplay → QuestCore**. QuestCore hiçbir Unity tipini bilmediği için Unity olmadan da derlenip test edilebilir.
 
-## 5. Ekran görüntüleri (Unity, `04_MainGame` sahnesi)
+## 6. Ekran görüntüleri (Unity, `04_MainGame` sahnesi)
 
 | Durum | Görüntü |
 | --- | --- |
@@ -189,7 +228,7 @@ Bağımlılık tek yönlüdür: **Gameplay → QuestCore**. QuestCore hiçbir Un
 | **Completed**: üç hedef tamam (`QuestGroup.IsComplete`), ödül bekliyor | ![Completed](docs/screenshots/04_completed.png) |
 | **RewardClaimed**: ödül alındı, atölye uyandı | ![RewardClaimed](docs/screenshots/05_reward_claimed.png) |
 
-## 6. Çalıştırma
+## 7. Çalıştırma
 
 Ayrıntılı kurulum: **[docs/KURULUM.md](docs/KURULUM.md)**. En hızlı yol: [Releases](https://github.com/EflaNe/QuestForge-TinyWorkshop/releases/latest) sayfasından `TinyWorkshop-Windows64.zip` indirip `TinyWorkshop.exe` çalıştırın, **F4** ile ana sahneye geçin.
 
@@ -201,17 +240,19 @@ Editor'den:
 
 Kontroller: **A/D** veya oklar hareket · **Space** zıpla · **E** etkileşim · **R** yeniden başlat · **Tab** menü · **F1–F4** sahne değiştir.
 
-## 7. Testler
+## 8. Testler
 
 Ayrıntılı test dokümanı: **[docs/TEST.md](docs/TEST.md)**.
-Son çalıştırma (16.12.2026): EditMode **30/30** · .NET **17/17** · PlayMode 13/13 (20.11.2026).
+Son çalıştırma (23.12.2026): EditMode **41/41** · PlayMode **15/15** · .NET **17/17**.
 
 | Paket | İçerik |
 | --- | --- |
 | `Tests/EditMode/QuestCoreTests.cs` (7 test) + `SceneIntegrityTests.cs` (4 sahne) | `FactoriesCreateMatchingObjectiveKinds`, `InvalidTargetIsRejected` (Factory) · `EmptyCompositeIsNotACompletedQuest` (Composite) · `RepeatedEventsAdvanceEachObjectiveOnlyOnce`, `DisposeRemovesObserverAndDisablesQuest` (Observer) · `LockedQuestIgnoresEventsAndRejectsReward`, `AllObjectivesRequiredAndRewardClaimedExactlyOnce` (State) |
 | `Tests/EditMode/UpgradeCommandTests.cs` (10 test) | Command: satın al / geri al, yetersiz coin, maksimum seviye, boş geçmişte geri al, çift geri al, son giren ilk çıkar |
 | `Tests/EditMode/SaveAdapterTests.cs` (9 test) | Adapter: her adaptörde kaydet → yükle, boş kayıt, silme, bozuk JSON dosyası, aralık dışı değerler, ilerlemenin kayıttan geri gelmesi |
-| `Tests/PlayMode/GameplayTests.cs` (13 test) | Girdi, fizik ve gerçek üretim → toplama → teslim → ödül akışıyla oyunu baştan sona bitiren entegrasyon testleri |
+| `Tests/EditMode/UpgradeShopTests.cs` (6 test) | Facade: satın alma, geri alma ve coin kazanmanın kendiliğinden kaydedilmesi, reddedilen satın alma, sıfırlama |
+| `Tests/EditMode/QuestIteratorTests.cs` (5 test) | Iterator: derinlik öncelikli sıra, boş gruplar, liste sonu, bağımsız geziniciler, ilerleme yüzdesi |
+| `Tests/PlayMode/GameplayTests.cs` (15 test) | Girdi, fizik ve gerçek üretim → toplama → teslim → ödül akışıyla oyunu baştan sona bitiren entegrasyon testleri |
 | `Tools/QuestCore.Checks` | Aynı QuestCore kaynağını Unity olmadan .NET 8 ile derleyip çalıştırır |
 
 Unity'de: **Window › General › Test Runner** → EditMode ve PlayMode. Unity'siz:
@@ -220,8 +261,8 @@ Unity'de: **Window › General › Test Runner** → EditMode ve PlayMode. Unity
 dotnet run --project Tools/QuestCore.Checks
 ```
 
-## 8. Notlar
+## 9. Notlar
 
 - Görseller ve sesler projeye özgüdür (`Tools/generate_assets.py`, `Tools/redesign_assets.py`); harici ücretli varlık kullanılmamıştır.
 - `Packages/` altında gömülü MCP for Unity (MIT lisanslı) yalnızca geliştirme aracıdır; kalıp sayısına dâhil değildir.
-- Kapsam: tek oda, tek dişli türü, üç parçalı tek görev.
+- Kapsam: tek oda, tek dişli türü, çanta kapasitesine göre 3 ile 5 dişlilik tek görev, iki geliştirme.

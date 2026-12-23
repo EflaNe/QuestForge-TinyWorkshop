@@ -102,7 +102,7 @@ namespace TinyWorkshop.Tests
             session.Hud.BuyBagCapacity();
             yield return Open("04_MainGame");
             Assert.AreEqual(20, session.Coins);
-            Assert.AreEqual(2, session.UpgradeLevel(UpgradeKind.BagCapacity));
+            Assert.AreEqual(2, session.Shop.Level(UpgradeKind.BagCapacity));
             session.Hud.UndoUpgrade();
             Assert.AreEqual(20, session.Coins, "Purchases of an earlier run cannot be undone");
             session.Hud.OpenSettings();
@@ -155,6 +155,14 @@ namespace TinyWorkshop.Tests
             }
             Assert.AreEqual(3, session.Collected);
             Assert.AreEqual(0, session.WorldGearCount);
+            session.Hud.OpenMissions();
+            yield return new WaitForSeconds(.8f);
+            Assert.AreEqual("Toplam ilerleme: %67", session.Hud.missionTotal.text);
+            Assert.AreEqual("Teslim et", session.Hud.missionNames[2].text);
+            Assert.AreEqual("0 / 3", session.Hud.missionCounts[2].text);
+            ScreenCapture.CaptureScreenshot("Captures/04_Missions.png");
+            yield return null;
+            session.Hud.ClosePanels();
             body.position = new Vector2(6.9f, -2.8f);
             yield return new WaitForFixedUpdate();
             session.Interact();
