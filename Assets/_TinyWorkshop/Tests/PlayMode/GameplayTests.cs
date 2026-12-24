@@ -22,9 +22,16 @@ namespace TinyWorkshop.Tests
             yield return new WaitForSeconds(.15f);
             session = Object.FindFirstObjectByType<WorkshopSession>();
             Assert.NotNull(session);
+            Shot(name);
+            yield return null;
+        }
+        // Review screenshots; only in the Editor, a built player resolves relative paths elsewhere.
+        static void Shot(string name)
+        {
+            if (!Application.isEditor)
+                return;
             System.IO.Directory.CreateDirectory("Captures");
             ScreenCapture.CaptureScreenshot("Captures/" + name + ".png");
-            yield return null;
         }
         void Keys(params Key[] keys)
         {
@@ -67,7 +74,7 @@ namespace TinyWorkshop.Tests
             Assert.AreEqual(2, session.ProductionThreshold);
             session.Hud.OpenUpgrades();
             yield return new WaitForSeconds(.3f);
-            ScreenCapture.CaptureScreenshot("Captures/04_Upgrades.png");
+            Shot("04_Upgrades");
             yield return null;
             session.Hud.UndoUpgrade();
             Assert.AreEqual(70, session.Coins);
@@ -107,7 +114,7 @@ namespace TinyWorkshop.Tests
             Assert.AreEqual(20, session.Coins, "Purchases of an earlier run cannot be undone");
             session.Hud.OpenSettings();
             yield return new WaitForSeconds(.3f);
-            ScreenCapture.CaptureScreenshot("Captures/04_Settings.png");
+            Shot("04_Settings");
             yield return null;
             session.Hud.ResetProgress();
             Assert.AreEqual(20, session.Coins, "First click only asks for confirmation");
@@ -160,7 +167,7 @@ namespace TinyWorkshop.Tests
             Assert.AreEqual("Toplam ilerleme: %67", session.Hud.missionTotal.text);
             Assert.AreEqual("Teslim et", session.Hud.missionNames[2].text);
             Assert.AreEqual("0 / 3", session.Hud.missionCounts[2].text);
-            ScreenCapture.CaptureScreenshot("Captures/04_Missions.png");
+            Shot("04_Missions");
             yield return null;
             session.Hud.ClosePanels();
             body.position = new Vector2(6.9f, -2.8f);
@@ -178,7 +185,7 @@ namespace TinyWorkshop.Tests
             Assert.Greater(session.lampGlows[0].color.a, .1f);
             Assert.IsFalse(session.Hud.hint.transform.parent.gameObject.activeSelf, "Gameplay hint must not overlap completion panel");
             Assert.IsFalse(session.Hud.toast.gameObject.activeSelf, "Delivery toast must not overlap completion panel");
-            ScreenCapture.CaptureScreenshot("Captures/04_MainGame_Complete.png");
+            Shot("04_MainGame_Complete");
             yield return null;
         }
         [UnityTest]
@@ -205,7 +212,7 @@ namespace TinyWorkshop.Tests
                     onPlatforms++;
             }
             Assert.GreaterOrEqual(onPlatforms, 2, "Most gears should rest on platforms so jumping matters:" + trace);
-            ScreenCapture.CaptureScreenshot("Captures/04_MainGame_Gears.png");
+            Shot("04_MainGame_Gears");
             yield return null;
         }
         [UnityTest]

@@ -230,7 +230,7 @@ Bağımlılık tek yönlüdür: **Gameplay → QuestCore**. QuestCore hiçbir Un
 
 ## 7. Çalıştırma
 
-Ayrıntılı kurulum: **[docs/KURULUM.md](docs/KURULUM.md)**. En hızlı yol: [Releases](https://github.com/EflaNe/QuestForge-TinyWorkshop/releases/latest) sayfasından `TinyWorkshop-Windows64.zip` indirip `TinyWorkshop.exe` çalıştırın, **F4** ile ana sahneye geçin.
+Ayrıntılı kurulum: **[docs/KURULUM.md](docs/KURULUM.md)**. En hızlı yol: [Releases](https://github.com/EflaNe/QuestForge-TinyWorkshop/releases/latest) sayfasından `TinyWorkshop-Windows64.zip` indirip `TinyWorkshop.exe` çalıştırın. Oyun ana sahneyle açılır.
 
 Editor'den:
 
@@ -243,7 +243,7 @@ Kontroller: **A/D** veya oklar hareket · **Space** zıpla · **E** etkileşim �
 ## 8. Testler
 
 Ayrıntılı test dokümanı: **[docs/TEST.md](docs/TEST.md)**.
-Son çalıştırma (23.12.2026): EditMode **41/41** · PlayMode **15/15** · .NET **17/17**.
+Son çalıştırma (24.12.2026): EditMode **41/41** · PlayMode **15/15** · .NET **17/17**.
 
 | Paket | İçerik |
 | --- | --- |

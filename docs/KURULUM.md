@@ -13,7 +13,9 @@ Projeyi üç yoldan çalıştırabilirsiniz. Yalnızca oyunu denemek için **Yol
 1. GitHub deposunda **Releases** bölümünden en son sürümün `TinyWorkshop-Windows64.zip` dosyasını indirin.
 2. Zip'i bir klasöre çıkarın. `TinyWorkshop.exe` dosyası `TinyWorkshop_Data`, `MonoBleedingEdge` ve `D3D12` klasörleriyle **aynı yerde kalmalıdır**.
 3. `TinyWorkshop.exe` dosyasını çalıştırın. Windows SmartScreen uyarısı çıkarsa *Ek bilgi › Yine de çalıştır* seçin (imzasız öğrenci derlemesi).
-4. Oyun `01_OneButton` sahnesiyle açılır. **F4** ile doğrudan görev sistemini kullanan ana sahneye (`04_MainGame`) geçin.
+4. Oyun doğrudan görev sistemini kullanan ana sahneyle (`04_MainGame`) açılır. Lab sahnelerine **F1**, **F2** ve **F3** ile geçilir.
+
+İlerleme (coin ve geliştirme seviyeleri) `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Tiny Workshop\save.json` dosyasında saklanır. Oyundan silmek için **Ayarlar › İlerlemeyi sıfırla** kullanılır.
 
 ## Yol B · Unity Editor ile kaynaktan
 
@@ -38,7 +40,7 @@ git clone https://github.com/EflaNe/QuestForge-TinyWorkshop.git
 3. `Assets/_TinyWorkshop/Scenes/04_MainGame.unity` sahnesini açıp **Play**'e basın.
 4. (İsteğe bağlı) Sahneler kod ile üretilir: **Tiny Workshop › Build or Rebuild All Scenes** menüsü dört sahneyi ve prefabları yeniden oluşturur.
 
-**Windows derlemesi almak:** *File › Build Profiles › Windows* › **Build**. Sahne listesi hazırdır (01–04).
+**Windows derlemesi almak:** **Tiny Workshop › Build Windows Player** menüsü. Çıktı `Builds/TinyWorkshop/` klasörüne yazılır ve ana sahneyle açılır.
 
 ## Yol C · Unity olmadan kalıp çekirdeği (.NET)
 
@@ -60,8 +62,12 @@ Bu proje `Assets/_TinyWorkshop/Scripts/QuestCore/**/*.cs` dosyalarını doğruda
 1. **E** · vardiyayı başlat (*Locked → Active*)
 2. Makinenin turuncu düğmesine **3 kez tıkla** · dişli üretilir (`PartProduced`)
 3. **Space** ile zıpla, dişlilere dokun · toplanır (`PartCollected`)
-4. Sağdaki istasyonda **E** · teslim (`PartDelivered`); 3/3 · 3/3 · 3/3 olunca *Completed*
+4. Sağdaki istasyonda **E** · teslim (`PartDelivered`); üç hedef de tamamlanınca *Completed*
 5. Tekrar **E** · ödül alınır (*RewardClaimed*)
+6. Çekiç düğmesi · Geliştirmeler penceresinden coin ile Üretim Hızı veya Çanta Kapasitesi alınır, **Geri Al** son satın almayı iptal eder
+7. Kutu düğmesi · Görevler penceresi hedefleri ve toplam ilerleme yüzdesini gösterir
+
+Üretim Hızı geliştikçe dişli başına basış sayısı 3'ten 1'e iner. Çanta Kapasitesi geliştikçe yeni vardiyanın dişli sayısı 3'ten 5'e çıkar.
 
 | Tuş | İşlev |
 | --- | --- |

@@ -6,14 +6,16 @@ Testler üç katmandadır: kalıp çekirdeğinin birim testleri (Unity EditMode 
 
 ## 1. Son çalıştırma sonuçları
 
-**Tarih:** 23.12.2026 · **Ortam:** Windows 11, Unity 6000.3.23f1, .NET 8 SDK
+**Tarih:** 24.12.2026 · **Ortam:** Windows 11, Unity 6000.3.23f1, .NET 8 SDK
 
 | Paket | Toplam | Geçen | Kalan | Süre |
 | --- | ---: | ---: | ---: | ---: |
-| Unity EditMode (`TinyWorkshop.EditModeTests`) | 41 | 41 | 0 | 1,6 sn |
-| Unity PlayMode (`TinyWorkshop.PlayModeTests`) | 15 | 15 | 0 | 43,0 sn |
+| Unity EditMode (`TinyWorkshop.EditModeTests`) | 41 | 41 | 0 | 1,5 sn |
+| Unity PlayMode (`TinyWorkshop.PlayModeTests`) | 15 | 15 | 0 | 39,9 sn |
 | .NET (`Tools/QuestCore.Checks`) | 17 kontrol | 17 | 0 | < 1 sn |
 | **Toplam** | **73** | **73** | **0** | |
+
+PlayMode testleri ayrıca editör dışında, gerçek bir Windows oyuncu derlemesinde de çalıştırıldı (`-testPlatform StandaloneWindows64`): 15/15. Yayınlanan sürüm hazır bir kayıt dosyasıyla açılarak coin ve çanta seviyesinin geri yüklendiği görüldü.
 
 ## 2. Testleri çalıştırma
 
@@ -101,7 +103,7 @@ Testler sahneyi gerçekten yükler, girdiyi kodla verir ve fizik adımlarını b
 
 | # | Adım | Beklenen |
 | --- | --- | --- |
-| M1 | `TinyWorkshop.exe` çalıştırılır, **F4** | Ana sahne açılır, görev *Locked* |
+| M1 | `TinyWorkshop.exe` çalıştırılır | Ana sahne açılır, görev *Locked* |
 | M2 | Makine düğmesine tıklanır (görev başlamadan) | Görev ilerlemez |
 | M3 | **E** | Görev *Active*, hedefler 0/3 |
 | M4 | Düğmeye 3 tık × 3 | *Üret 3/3* |
